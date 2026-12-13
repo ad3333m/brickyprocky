@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Glitch Alley</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23ff2bd6' d='M1 0h6v1H1zM0 1h8v6H0zM1 7h6v1H1z'/%3E%3Cpath fill='%230b0420' d='M2 2h1v1H2zM5 2h1v1H5zM2 5h4v1H2z'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <style>
+    :root { --pink: #ff2bd6; --cyan: #22e6ff; --yellow: #ffe14d; --green: #4dff88; --ink: #0b0420; --panel: #1a0a33; --line: #3b1a70; }
+    * { box-sizing: border-box; border-radius: 0 !important; }
+    html, body { margin: 0; min-height: 100%; }
+    body { color: #f1ecff; background: var(--ink); font: 22px/1.1 "VT323", ui-monospace, monospace; overflow-x: hidden; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    [hidden] { display: none !important; }
+    .px { font-family: "Press Start 2P", monospace; }
+
+    /* Pixel art backdrop drawn once into a 320x180 canvas and blown up. */
+    #sky { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; image-rendering: pixelated; z-index: -1; }
+    /* CRT scanlines over the menus (never over a game). */
+    #scan { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0000002e 2px 4px); }
+
+    /* Pixel boxes: square corners cut out, like 8-bit UI. --n is the pixel size. */
+    .notch { --n: 4px; clip-path: polygon(0 var(--n), var(--n) var(--n), var(--n) 0, calc(100% - var(--n)) 0, calc(100% - var(--n)) var(--n), 100% var(--n),
+      100% calc(100% - var(--n)), calc(100% - var(--n)) calc(100% - var(--n)), calc(100% - var(--n)) 100%, var(--n) 100%, var(--n) calc(100% - var(--n)), 0 calc(100% - var(--n))); }
+    .pbtn { padding: 10px 14px 9px; border: 4px solid #000; background: var(--pink); color: #fff; font: 11px/1 "Press Start 2P", monospace;
+      text-shadow: 2px 2px 0 #0008; white-space: nowrap; }
+    .pbtn:hover, .pbtn:focus-visible { background: var(--cyan); color: #000; text-shadow: none; outline: none; }
+    .pbtn:active { transform: translate(2px, 2px); }
+    .pbtn.alt { background: #2a0c55; border-color: var(--line); }
+    .pbtn.yel { background: var(--yellow); color: #000; text-shadow: none; }
+    .field { padding: 8px 12px; border: 4px solid var(--line); background: #000; color: var(--green); outline: none; font-size: 24px; }
+    .field:focus { border-color: var(--cyan); }
+    .field::placeholder { color: #2f7a4c; }
+
+    .view { min-height: 100vh; padding: 16px 14px 40px; }
+    .hud { display: flex; justify-content: space-between; gap: 10px; max-width: 1100px; margin: 0 auto; font: 10px/1.6 "Press Start 2P", monospace; color: var(--yellow); text-shadow: 2px 2px 0 #000; }
+    .hud b { color: #fff; font-weight: 400; }
+
+    /* ---------- home ---------- */
+    #home { display: flex; flex-direction: column; align-items: center; }
+    .logo { margin: clamp(24px, 7vh, 70px) 0 6px; text-align: center; font: 400 clamp(34px, 9vw, 92px)/1 "Press Start 2P", monospace; letter-spacing: 2px; }
+    .logo span { display: block; }
+    .logo .l1 { color: #fff; text-shadow: 4px 4px 0 var(--pink), 8px 8px 0 #5a0f6e; animation: glitch 4s steps(1) infinite; }
+    .logo .l2 { margin-top: 10px; color: var(--cyan); font-size: .72em; text-shadow: 4px 4px 0 #06637a, 8px 8px 0 #000; }
+    @keyframes glitch {
+      0%, 88%, 100% { transform: none; text-shadow: 4px 4px 0 var(--pink), 8px 8px 0 #5a0f6e; }
+      90% { transform: translateX(-6px); text-shadow: -4px 0 0 var(--cyan), 6px 2px 0 var(--pink); }
+      92% { transform: translateX(5px); text-shadow: 5px 0 0 var(--yellow), -6px -2px 0 var(--cyan); }
+      94% { transform: translateX(-2px); }
+    }
+    .tag { margin: 18px 0 26px; font: 12px "Press Start 2P", monospace; color: var(--yellow); text-shadow: 2px 2px 0 #000; animation: blink 1.1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    #menu { display: flex; flex-direction: column; gap: 10px; width: min(440px, 100%); }
+    .mi { position: relative; padding: 16px 16px 14px 46px; text-align: left; border: 4px solid var(--line); background: #140629e6;
+      font: 15px/1 "Press Start 2P", monospace; outline: none; }
+    .mi small { float: right; color: var(--yellow); font-size: 11px; line-height: 15px; }
+    .mi:hover, .mi:focus { border-color: var(--yellow); background: #2a0c55; color: var(--yellow); }
+    .mi:focus::before, .mi:hover::before { content: "▶"; position: absolute; left: 16px; color: var(--pink); animation: blink .6s steps(1) infinite; }
+    .recent { width: min(860px, 100%); margin-top: 34px; }
+    .recent h2, .sect { margin: 0 0 12px; font: 11px "Press Start 2P", monospace; color: var(--cyan); text-shadow: 2px 2px 0 #000; }
+    .hint { margin-top: auto; padding-top: 30px; font-size: 20px; color: #b9a6ef; text-align: center; text-shadow: 2px 2px 0 #000; }
+
+    /* ---------- library ---------- */
+    .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; max-width: 1400px; margin: 0 auto 12px; }
+    .top h1 { margin: 0 auto 0 6px; font: 16px "Press Start 2P", monospace; color: var(--yellow); text-shadow: 3px 3px 0 var(--pink); }
+    .top .field { flex: 1 1 240px; max-width: 420px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; max-width: 1400px; margin: 0 auto 16px; }
+    .chip { padding: 7px 10px 6px; border: 4px solid var(--line); background: #140629; font: 9px/1 "Press Start 2P", monospace; }
+    .chip:hover, .chip.on { border-color: var(--pink); background: var(--pink); color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px; max-width: 1400px; margin: 0 auto; }
+    .grid.small { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .cart { display: flex; flex-direction: column; gap: 6px; padding: 6px; text-align: left; border: 4px solid var(--line); background: var(--panel); }
+    .cart:hover, .cart:focus-visible { border-color: var(--cyan); background: #24104a; outline: none; transform: translate(-2px, -2px); }
+    .cart img { width: 100%; aspect-ratio: 4 / 3; display: block; image-rendering: pixelated; background: #000; }
+    .cart span { font-size: 20px; line-height: .95; text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .empty { text-align: center; color: #b9a6ef; }
+
+    /* ---------- web proxy ---------- */
+    .webbox { max-width: 860px; margin: 26px auto 0; }
+    .go { display: flex; gap: 10px; }
+    .go .field { flex: 1; min-width: 0; font-size: 28px; }
+    .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; margin: 22px 0; }
+    .app { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 10px; border: 4px solid var(--line); background: var(--panel); }
+    .app img { width: 30px; height: 30px; }
+    .app:hover, .app:focus-visible { border-color: var(--yellow); outline: none; background: #24104a; }
+    .app span { font-size: 19px; text-transform: uppercase; }
+    .status { font: 10px/1.6 "Press Start 2P", monospace; color: #b9a6ef; }
+    .status.ok { color: var(--green); } .status.bad { color: #ff6b6b; }
+    .opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; font-size: 20px; }
+    .opts select, .opts input { padding: 4px 8px; border: 4px solid var(--line); background: #000; color: var(--green); font-size: 20px; }
+    .note { color: #b9a6ef; font-size: 19px; }
+
+    /* ---------- cabinet ---------- */
+    /* The screen takes almost all of the view; the cabinet is a thin pixel frame
+       around it, so nothing of the game is lost. */
+    #cab { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 0 14px;
+      background: linear-gradient(90deg, var(--pink) 0 4px, var(--cyan) 4px 8px, #12042a 8px calc(100% - 8px), var(--cyan) calc(100% - 8px) calc(100% - 4px), var(--pink) calc(100% - 4px)); }
+    .cab-top { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+    .cab-name { flex: 1; min-width: 0; padding: 9px 10px 8px; text-align: center; border: 4px solid var(--yellow); background: #000;
+      font: 12px "Press Start 2P", monospace; color: var(--yellow); text-shadow: 2px 2px 0 var(--pink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cab-addr { flex: 1; min-width: 0; display: flex; }
+    .cab-addr .field { flex: 1; min-width: 0; padding: 5px 10px; font-size: 22px; border-color: var(--yellow); }
+    .cab-top .pbtn { padding: 8px 10px 7px; }
+    .cab-screen { --n: 8px; position: relative; min-height: 0; padding: 8px; background: #000; }
+    .cab-screen iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+    .scr-msg { position: absolute; inset: 8px; display: grid; place-items: center; padding: 20px; text-align: center; background: #000;
+      font: 12px/1.9 "Press Start 2P", monospace; color: var(--green); }
+    .deck { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 8px -14px 0; padding: 4px 20px 6px;
+      background: repeating-linear-gradient(90deg, #2a0c55 0 8px, #260a4e 8px 16px); border-top: 4px solid var(--yellow); }
+    #deck { width: 480px; height: 108px; image-rendering: pixelated; }
+    .deck p { margin: 0; width: 120px; font-size: 19px; line-height: 1; color: #c9b8ff; }
+    .deck p b { display: block; font: 8px/1.6 "Press Start 2P", monospace; color: var(--yellow); }
+    @media (max-width: 720px) { .deck p { display: none; } }
+    @media (max-width: 560px), (max-height: 560px) { #deck { width: 320px; height: 72px; } .cab-name { font-size: 9px; } }
+  </style>
+</head>
+<body>
+  <canvas id="sky" width="320" height="180" aria-hidden="true"></canvas>
+  <div id="scan" aria-hidden="true"></div>
+
+  <!-- HOME -->
+  <main id="home" class="view">
+    <div class="hud" style="width:100%"><span>1UP <b id="plays">0</b></span><span>GAMES <b class="nGames">…</b></span><span>CREDIT <b>99</b></span></div>
+    <h1 class="logo"><span class="l1">GLITCH</span><span class="l2">ALLEY</span></h1>
+    <div class="tag">INSERT COIN TO PLAY</div>
+    <nav id="menu" aria-label="Main menu">
+      <button class="mi notch" data-go="games">PLAY GAMES <small class="nGames"></small></button>
+      <button class="mi notch" data-go="random">RANDOM GAME</button>
+      <button class="mi notch" data-go="web">WEB PROXY</button>
+    </nav>
+    <section class="recent" id="recentBox" hidden>
+      <h2>▶ CONTINUE</h2>
+      <div class="grid small" id="recent"></div>
+    </section>
+    <p class="hint">W / S TO MOVE · ENTER TO SELECT</p>
+  </main>
+
+  <!-- GAME LIBRARY -->
+  <main id="lib" class="view" hidden>
+    <div class="top">
+      <button class="pbtn alt notch" data-go="">◀ HOME</button>
+      <h1>SELECT GAME</h1>
+      <input class="field notch" id="q" type="search" placeholder="SEARCH_" autocomplete="off" spellcheck="false" aria-label="Search games" />
+      <button class="pbtn yel notch" data-go="random">★ RANDOM</button>
+    </div>
+    <div class="chips" id="tags"></div>
+    <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" hidden>NO GAMES MATCH. TRY ANOTHER WORD.</p>
+  </main>
+
+  <!-- WEB PROXY -->
+  <main id="web" class="view" hidden>
+    <div class="top">
+      <button class="pbtn alt notch" data-go="">◀ HOME</button>
+      <h1>WEB PROXY</h1>
+    </div>
+    <div class="webbox">
+      <form class="go" id="goForm">
+        <input class="field notch" id="goIn" placeholder="TYPE A URL OR SEARCH_" autocomplete="off" spellcheck="false" aria-label="URL or search" />
+        <button class="pbtn notch">GO ▶</button>
+      </form>
+      <div class="apps" id="apps"></div>
+      <div class="status" id="netStatus">PROXY STARTS WHEN YOU OPEN A SITE</div>
+      <div class="opts">
+        <label>RELAY <select id="setRelay">
+          <option value="auto">AUTO</option>
+          <option value="wss://wisp.mercurywork.shop/">MERCURY WORKSHOP</option>
+          <option value="wss://anura.pro/">ANURA</option>
+          <option value="custom">CUSTOM…</option>
+        </select></label>
+        <input id="setCustom" placeholder="wss://your-relay/" hidden />
+        <label>ENGINE <select id="setTransport">
+          <option value="libcurl">LIBCURL</option>
+          <option value="epoxy">EPOXY</option>
+        </select></label>
+      </div>
+      <p class="note">If a site won't load, switch the relay or engine. Roblox games can't run in any browser proxy (Play opens the Roblox app), so the Roblox tile uses now.gg cloud play.</p>
+    </div>
+  </main>
+
+  <!-- ARCADE CABINET -->
+  <section id="cab" hidden aria-label="Arcade cabinet">
+    <div class="cab-top">
+      <button class="pbtn alt notch" id="exit">◀ EXIT</button>
+      <div class="cab-name notch" id="cabName"></div>
+      <form class="cab-addr" id="addr" hidden><input class="field notch" id="addrIn" spellcheck="false" autocomplete="off" aria-label="Address" /></form>
+      <button class="pbtn alt notch" id="reload" title="Restart">⟳</button>
+      <button class="pbtn alt notch" id="full" title="Full screen">⛶</button>
+    </div>
+    <div class="cab-screen notch" id="screen">
+      <iframe id="frame" title="Game" allow="fullscreen; autoplay; gamepad; pointer-lock" allowfullscreen></iframe>
+      <div class="scr-msg" id="scrMsg" hidden></div>
+    </div>
+    <div class="deck" aria-hidden="true">
+      <p><b>STICK</b>WASD / ARROWS</p>
+      <canvas id="deck" width="160" height="36"></canvas>
+      <p><b>BUTTONS</b>ANY OTHER KEY</p>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var ROOT = new URL("../", location.href).pathname; // "/brickyprocky/" on GitHub Pages
+      var games = [], byId = {}, cards = [], tag = "All", view = "home";
+      var store = {
+        get: function (k, d) { try { return JSON.parse(localStorage.getItem("ga:" + k)) || d; } catch (e) { return d; } },
+        set: function (k, v) { try { localStorage.setItem("ga:" + k, JSON.stringify(v)); } catch (e) { /* storage off */ } },
+      };
+
+      // ================= pixel backdrop =================
+      (function () {
+        var g = $("sky").getContext("2d"), W = 320, H = 180, HZ = 118, seed = 7;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        function px(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+        var bands = ["#0b0420", "#12052a", "#1d0738", "#2e0947", "#480c58", "#6c1068", "#9a1574", "#d01c7e"];
+        var bh = Math.ceil(HZ / bands.length);
+        bands.forEach(function (c, i) {
+          px(0, i * bh, W, bh, c);
+          if (bands[i + 1]) for (var x = i % 2; x < W; x += 2) px(x, (i + 1) * bh - 1, 1, 1, bands[i + 1]); // dithered seam
+        });
+        for (var i = 0; i < 110; i++) px(rnd() * W | 0, rnd() * HZ * 0.6 | 0, 1, 1, rnd() < 0.2 ? "#22e6ff" : "#ffffff");
+        // striped sun
+        for (var y = -44; y <= 0; y++) {
+          var k = -y;
+          if (k < 22 && k % 5 < (22 - k) / 7) continue;
+          var w = Math.round(Math.sqrt(44 * 44 - y * y)), t = (y + 44) / 44;
+          px(160 - w, HZ + y, 2 * w + 1, 1, t < 0.35 ? "#ffe14d" : t < 0.6 ? "#ffb03b" : t < 0.8 ? "#ff7a4d" : "#ff3d8b");
+        }
+        // city skyline with lit windows
+        for (var x = 0; x < W;) {
+          var bw = 8 + (rnd() * 18 | 0), bhh = 8 + (rnd() * 30 | 0);
+          px(x, HZ - bhh, bw, bhh, "#12041f");
+          for (var wy = HZ - bhh + 3; wy < HZ - 2; wy += 4)
+            for (var wx = x + 2; wx < x + bw - 2; wx += 3) if (rnd() < 0.35) px(wx, wy, 1, 2, rnd() < 0.7 ? "#ffe14d" : "#22e6ff");
+          x += bw + (rnd() * 3 | 0);
+        }
+        // neon floor grid
+        px(0, HZ, W, H - HZ, "#0a0218");
+        for (var n = 1; n < 14; n++) { var yy = HZ + Math.round(Math.pow(n, 1.75)); if (yy < H) px(0, yy, W, 1, "#ff2bd6"); }
+        for (var v = -16; v <= 16; v++)
+          for (var r = HZ; r < H; r++) px(Math.round(160 + v * 5 + v * 45 * (r - HZ) / (H - HZ)), r, 1, 1, "#ff2bd6");
+        px(0, HZ, W, 1, "#ffe14d");
+      })();
+
+      // ================= views =================
+      function show(v) {
+        if (view === "cab" && v !== "cab") leaveCab();
+        view = v;
+        ["home", "lib", "web", "cab"].forEach(function (id) { $(id).hidden = id !== v; });
+        $("scan").hidden = v === "cab";
+        if (v !== "cab") document.title = { home: "Glitch Alley", lib: "Games · Glitch Alley", web: "Web Proxy · Glitch Alley" }[v];
+        if (v === "home") { renderRecent(); $("plays").textContent = store.get("plays", 0); }
+      }
+
+      function route() {
+        var h = decodeURIComponent(location.hash.slice(1)), m;
+        if ((m = h.match(/^play\/(.+)$/))) return playGame(m[1]);
+        if ((m = h.match(/^browse\/(.+)$/))) return browse(m[1]);
+        show(h === "games" ? "lib" : h === "web" ? "web" : "home");
+        if (view === "home" && document.activeElement === document.body) $("menu").firstElementChild.focus({ preventScroll: true });
+      }
+
+      function go(where) {
+        if (where === "random") {
+          var pool = view === "lib" ? cards.filter(function (c) { return !c.hidden; }) : cards;
+          if (pool.length) location.hash = "play/" + encodeURIComponent(pool[Math.floor(Math.random() * pool.length)].dataset.id);
+        } else location.hash = where;
+      }
+      document.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-go]");
+        if (b) return go(b.dataset.go);
+        var c = e.target.closest(".cart");
+        if (c) location.hash = "play/" + encodeURIComponent(c.dataset.id);
+      });
+
+      // ================= library =================
+      function card(g) {
+        var b = document.createElement("button");
+        b.className = "cart notch";
+        b.dataset.id = g.id;
+        var img = document.createElement("img");
+        img.loading = "lazy"; img.alt = ""; img.src = ROOT + "games/pix/" + g.id + ".png";
+        var name = document.createElement("span");
+        name.textContent = g.name;
+        b.append(img, name);
+        return b;
+      }
+
+      function build() {
+        var frag = document.createDocumentFragment();
+        games.forEach(function (g) {
+          var b = card(g);
+          b._find = (g.name + " " + (g.tags || []).join(" ")).toLowerCase();
+          b._tags = g.tags || [];
+          cards.push(b);
+          frag.appendChild(b);
+        });
+        $("grid").appendChild(frag);
+        [].forEach.call(document.querySelectorAll(".nGames"), function (el) { el.textContent = games.length; });
+
+        var counts = {};
+        games.forEach(function (g) { (g.tags || []).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; }); });
+        ["All"].concat(Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 12)).forEach(function (t) {
+          var c = document.createElement("button");
+          c.className = "chip notch" + (t === tag ? " on" : "");
+          c.textContent = t.toUpperCase();
+          c.onclick = function () {
+            tag = t;
+            [].forEach.call($("tags").children, function (x) { x.classList.toggle("on", x === c); });
+            filter();
+          };
+          $("tags").appendChild(c);
+        });
+      }
+
+      function filter() {
+        var q = $("q").value.trim().toLowerCase(), shown = 0;
+        cards.forEach(function (c) {
+          var ok = (!q || c._find.indexOf(q) !== -1) && (tag === "All" || c._tags.indexOf(tag) !== -1);
+          c.hidden = !ok;
+          if (ok) shown++;
+        });
+        $("empty").hidden = shown > 0;
+      }
+      $("q").addEventListener("input", filter);
+
+      function renderRecent() {
+        var ids = store.get("recent", []).filter(function (id) { return byId[id]; }).slice(0, 6);
+        $("recentBox").hidden = !ids.length;
+        $("recent").replaceChildren.apply($("recent"), ids.map(function (id) { return card(byId[id]); }));
+      }
+
+      // Home menu: W/S or arrows move, Enter/Space pick (the focused button clicks itself).
+      addEventListener("keydown", function (e) {
+        if (view !== "home") return;
+        var items = [].slice.call($("menu").children), i = items.indexOf(document.activeElement);
+        var step = { KeyW: -1, ArrowUp: -1, KeyS: 1, ArrowDown: 1 }[e.code];
+        if (step) { e.preventDefault(); items[(i + step + items.length) % items.length].focus(); }
+        else if (i === -1 && (e.code === "Enter" || e.code === "Space")) { e.preventDefault(); items[0].click(); }
+      });
+      [].forEach.call($("menu").children, function (b) { b.addEventListener("mouseenter", function () { b.focus({ preventScroll: true }); }); });
+
+      // ================= cabinet controls (pixel joystick + buttons) =================
+      var dk = $("deck").getContext("2d");
+      var BTN = [ // x, y, colour, dark, light
+        [96, 12, "#ff2bd6", "#7a0b66", "#ffa3ee"], [112, 12, "#22e6ff", "#06637a", "#b5f7ff"], [128, 12, "#ffe14d", "#8a6d00", "#fff6b8"],
+        [102, 26, "#4dff88", "#0b7a35", "#c2ffd6"], [118, 26, "#ff7a2b", "#8a3500", "#ffd0b0"], [134, 26, "#a77bff", "#45198c", "#e2d4ff"],
+      ];
+      function px(x, y, w, h, c) { dk.fillStyle = c; dk.fillRect(x, y, w, h); }
+      function disc(cx, cy, r, c) { for (var y = -r; y <= r; y++) { var w = Math.round(Math.sqrt(r * r - y * y)); px(cx - w, cy + y, 2 * w + 1, 1, c); } }
+      function oval(cx, cy, rx, ry, c) { for (var y = -ry; y <= ry; y++) { var w = Math.round(rx * Math.sqrt(1 - (y * y) / (ry * ry))); px(cx - w, cy + y, 2 * w + 1, 1, c); } }
+      function button(cx, cy, r, c, d, l, on) {
+        if (on) for (var y = -r - 3; y <= r + 3; y++) for (var x = -r - 3; x <= r + 3; x++) {
+          var dd = x * x + y * y; // dithered glow ring
+          if (dd > (r + 1) * (r + 1) && dd <= (r + 3) * (r + 3) && ((x + y) & 1) === 0) px(cx + x, cy + 1 + y, 1, 1, c);
+        }
+        disc(cx, cy + 1, r + 1, "#05030a");
+        disc(cx, cy + 1, r, d);
+        var o = on ? 1 : 0;
+        disc(cx, cy - 1 + o, r - 1, on ? l : c);
+        px(cx - Math.ceil(r / 2), cy - Math.ceil(r / 2) + o, 2, 1, "#ffffff");
+      }
+      function drawDeck(sx, sy, lit) {
+        dk.clearRect(0, 0, 160, 36);
+        // joystick
+        oval(30, 30, 14, 4, "#05030a"); oval(30, 29, 10, 2, "#2a2340");
+        var bx = 30 + sx * 8, by = 12 + sy * 4, x0 = 30, y0 = 28, x1 = bx, y1 = by + 4;
+        var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+        for (var i = 0; i <= steps; i++) {
+          var x = Math.round(x0 + (x1 - x0) * i / steps), y = Math.round(y0 + (y1 - y0) * i / steps);
+          px(x - 1, y, 3, 1, "#6d6d80"); px(x, y, 1, 1, "#e5e5ee");
+        }
+        disc(bx, by + 1, 6, "#7a0a25"); disc(bx, by, 6, "#e0204a"); disc(bx - 2, by - 2, 2, "#ff7a95"); px(bx - 3, by - 3, 1, 1, "#ffffff");
+        // 1P start + coin
+        button(66, 11, 3, "#f4f4f8", "#6b6b7a", "#ffffff", lit.start);
+        button(66, 25, 3, "#ffe14d", "#8a6d00", "#fff6b8", lit.coin);
+        BTN.forEach(function (b, n) { button(b[0], b[1], 6, b[2], b[3], b[4], lit[n]); });
+      }
+
+      var DIRS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+      // Fixed keys; every other key still presses one of the six buttons.
+      var FIXED = { KeyJ: 0, Space: 0, KeyK: 1, KeyL: 2, KeyU: 3, KeyI: 4, KeyO: 5, Digit1: "start", Enter: "start", Digit5: "coin" };
+      var held = {}, last = "";
+      function buttonFor(code) {
+        if (code in FIXED) return FIXED[code];
+        var h = 0;
+        for (var i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) | 0;
+        return Math.abs(h) % 6;
+      }
+      function onKey(type, code) {
+        if (type === "blur") held = {};
+        else if (!code) return;
+        else if (type === "keydown") held[code] = 1;
+        else delete held[code];
+        var x = 0, y = 0, lit = {};
+        Object.keys(held).forEach(function (c) {
+          if (DIRS[c]) { x += DIRS[c][0]; y += DIRS[c][1]; } else lit[buttonFor(c)] = 1;
+        });
+        x = Math.sign(x); y = Math.sign(y);
+        var key = x + "," + y + "," + Object.keys(lit).join();
+        if (key !== last) { last = key; drawDeck(x, y, lit); }
+      }
+      drawDeck(0, 0, {});
+
+      // Keys pressed inside a game arrive from play.html as messages.
+      addEventListener("message", function (e) {
+        if (e.source === $("frame").contentWindow && e.data && e.data.bpKey) onKey(e.data.bpKey, e.data.code);
+      });
+      ["keydown", "keyup"].forEach(function (t) {
+        addEventListener(t, function (e) { if (view === "cab" && e.target.tagName !== "INPUT") onKey(t, e.code); });
+      });
+      addEventListener("blur", function () { onKey("blur"); });
+
+      // ================= cabinet =================
+      var mode = "", sj = null, sjUrl = "";
+      function msg(text) { $("scrMsg").hidden = !text; $("scrMsg").textContent = text || ""; }
+
+      function enterCab(m, title) {
+        show("cab");
+        mode = m;
+        $("cabName").hidden = m === "web";
+        $("addr").hidden = m !== "web";
+        $("cabName").textContent = title || "";
+        onKey("blur");
+      }
+
+      function playGame(id) {
+        var g = byId[id];
+        if (!g) { location.replace("#games"); return; }
+        dropWeb();
+        enterCab("game", g.name);
+        document.title = g.name + " · Glitch Alley";
+        msg("");
+        $("frame").hidden = false;
+        $("frame").src = ROOT + "play.html?id=" + encodeURIComponent(id);
+        var rec = store.get("recent", []).filter(function (x) { return x !== id; });
+        rec.unshift(id);
+        store.set("recent", rec.slice(0, 12));
+        store.set("plays", store.get("plays", 0) + 1);
+      }
+
+      function leaveCab() {
+        if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+        $("frame").src = "about:blank";
+        dropWeb();
+        mode = "";
+        onKey("blur");
+      }
+
+      $("frame").addEventListener("load", function () { if (mode === "game") $("frame").focus(); });
+      $("exit").onclick = function () { location.hash = mode === "web" ? "web" : "games"; };
+      $("reload").onclick = function () {
+        if (mode === "game") { var s = $("frame").src; $("frame").src = "about:blank"; $("frame").src = s; }
+        else if (sj) try { sj.frame.contentWindow.location.reload(); } catch (e) { sj.go(sjUrl); }
+      };
+      $("full").onclick = function () {
+        if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+        else if ($("cab").requestFullscreen) $("cab").requestFullscreen().catch(function () {});
+      };
+
+      // ================= web proxy (Scramjet, same setup as BrickyProcky) =================
+      var RELAYS = ["wss://wisp.mercurywork.shop/", "wss://anura.pro/"];
+      var APPS = [
+        ["YouTube", "https://www.youtube.com/", "youtube"], ["Discord", "https://discord.com/app", "discord"],
+        ["TikTok", "https://www.tiktok.com/", "tiktok"], ["Spotify", "https://open.spotify.com/", "spotify"],
+        ["Twitch", "https://www.twitch.tv/", "twitch"], ["Reddit", "https://www.reddit.com/", "reddit"],
+        ["Roblox", "https://now.gg/apps/roblox-corporation/5349/roblox.html", "roblox"], ["GeForce NOW", "https://play.geforcenow.com/", "nvidia"],
+        ["Xbox Cloud", "https://www.xbox.com/play", "xbox"], ["ChatGPT", "https://chatgpt.com/", "openai"],
+        ["Instagram", "https://www.instagram.com/", "instagram"], ["X", "https://x.com/", "x"],
+      ];
+      var cfg = store.get("proxy", { relay: "auto", custom: "", transport: "libcurl" });
+      var proxyReady = null, scramjet = null, bareConn = null;
+
+      $("apps").innerHTML = APPS.map(function (a) {
+        return '<button class="app notch" data-url="' + a[1] + '"><img src="' + ROOT + "assets/apps/" + a[2] + '.svg" alt="" /><span>' + a[0] + "</span></button>";
+      }).join("");
+      $("apps").addEventListener("click", function (e) { var b = e.target.closest(".app"); if (b) openUrl(b.dataset.url); });
+
+      $("setRelay").value = cfg.relay;
+      $("setCustom").value = cfg.custom;
+      $("setCustom").hidden = cfg.relay !== "custom";
+      $("setTransport").value = cfg.transport;
+      function saveCfg() {
+        cfg = { relay: $("setRelay").value, custom: $("setCustom").value.trim(), transport: $("setTransport").value };
+        $("setCustom").hidden = cfg.relay !== "custom";
+        store.set("proxy", cfg);
+        proxyReady = null; // reconnect with the new relay on the next page
+      }
+      ["setRelay", "setCustom", "setTransport"].forEach(function (id) { $(id).addEventListener("change", saveCfg); });
+
+      function status(state, text) { $("netStatus").className = "status " + state; $("netStatus").textContent = text; }
+      function hostOf(u) { try { return new URL(u).host; } catch (e) { return u; } }
+      function loadScript(src) {
+        return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+      }
+      function probe(url) { // a relay counts as up once its WebSocket opens
+        return new Promise(function (ok, bad) {
+          var ws, t = setTimeout(function () { try { ws.close(); } catch (e) {} bad(new Error("timeout")); }, 7000);
+          try { ws = new WebSocket(url); } catch (e) { clearTimeout(t); return bad(e); }
+          ws.onopen = function () { clearTimeout(t); ws.close(); ok(url); };
+          ws.onerror = function () { clearTimeout(t); bad(new Error("error")); };
+        });
+      }
+
+      async function setupProxy() {
+        status("", "STARTING PROXY…");
+        if (!("serviceWorker" in navigator)) throw new Error("This browser won't run the proxy here (service workers are off). Use a normal window, not a private one.");
+        if (typeof window.$scramjetLoadController !== "function") await loadScript(ROOT + "scram/scramjet.all.js");
+        if (!window.BareMux) await loadScript(ROOT + "baremux/index.js");
+        if (!scramjet) {
+          var C = window.$scramjetLoadController().ScramjetController;
+          scramjet = new C({ prefix: ROOT + "go/", files: { wasm: ROOT + "scram/scramjet.wasm.wasm", all: ROOT + "scram/scramjet.all.js", sync: ROOT + "scram/scramjet.sync.js" } });
+          await scramjet.init();
+        }
+        await navigator.serviceWorker.register(ROOT + "sw.js", { scope: ROOT, updateViaCache: "none" });
+        await navigator.serviceWorker.ready;
+        if (!bareConn) bareConn = new window.BareMux.BareMuxConnection(ROOT + "baremux/worker.js");
+        var list = cfg.relay === "custom" ? (cfg.custom ? [cfg.custom] : RELAYS) : cfg.relay === "auto" ? RELAYS : [cfg.relay];
+        status("", "CONNECTING TO A RELAY…");
+        var relay;
+        try { relay = await Promise.any(list.map(function (u) { return probe(u); })); }
+        catch (e) { throw new Error("Couldn't reach a proxy relay. Your network may be blocking it: pick another relay in Web Proxy."); }
+        if (cfg.transport === "epoxy") await bareConn.setTransport(location.origin + ROOT + "epoxy/index.mjs", [{ wisp: relay }]);
+        else await bareConn.setTransport(location.origin + ROOT + "libcurl/index.mjs", [{ websocket: relay }]);
+        status("ok", "CONNECTED · " + hostOf(relay).toUpperCase());
+      }
+      function initProxy() {
+        if (!proxyReady) proxyReady = setupProxy().catch(function (err) { proxyReady = null; status("bad", "PROXY OFFLINE"); throw err; });
+        return proxyReady;
+      }
+
+      function toUrl(text) {
+        text = text.trim();
+        try { var u = new URL(text); if (/^https?:$/.test(u.protocol)) return u.href; } catch (e) {}
+        if (/^[^\s]+\.[^\s]+$/.test(text)) return "https://" + text;
+        return "https://duckduckgo.com/?q=" + encodeURIComponent(text);
+      }
+      function openUrl(u) { location.hash = "browse/" + encodeURIComponent(u); }
+      $("goForm").addEventListener("submit", function (e) { e.preventDefault(); if ($("goIn").value.trim()) openUrl(toUrl($("goIn").value)); });
+      $("addr").addEventListener("submit", function (e) { e.preventDefault(); if ($("addrIn").value.trim()) openUrl(toUrl($("addrIn").value)); $("addrIn").blur(); });
+
+      // Keys typed in a proxied page: its frame is same-origin, so listen directly.
+      function hookFrame(f) {
+        try {
+          var w = f.contentWindow;
+          if (w.__gaHooked) return;
+          w.__gaHooked = true;
+          ["keydown", "keyup"].forEach(function (t) { w.addEventListener(t, function (e) { onKey(t, e.code); }, true); });
+          w.addEventListener("blur", function () { onKey("blur"); });
+        } catch (e) { /* not reachable */ }
+      }
+
+      function browse(url) {
+        $("frame").src = "about:blank";
+        $("frame").hidden = true;
+        enterCab("web");
+        document.title = hostOf(url) + " · Glitch Alley";
+        if (document.activeElement !== $("addrIn")) $("addrIn").value = url;
+        if (sj && sjUrl === url) return;
+        msg("INSERTING COIN…");
+        initProxy().then(function () {
+          if (mode !== "web") return;
+          if (!sj) {
+            sj = scramjet.createFrame();
+            var f = sj.frame;
+            f.title = "Glitch Alley proxy";
+            f.allow = "autoplay; fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture; gamepad; pointer-lock; picture-in-picture; screen-wake-lock; web-share";
+            f.allowFullscreen = true;
+            $("screen").insertBefore(f, $("scrMsg"));
+            f.addEventListener("load", function () { msg(""); hookFrame(f); });
+            sj.addEventListener("urlchange", function (e) {
+              if (mode !== "web" || !e.url) return;
+              msg(""); // the page is up; "load" can wait on a slow image forever
+              hookFrame(f);
+              sjUrl = String(e.url);
+              if (document.activeElement !== $("addrIn")) $("addrIn").value = sjUrl;
+              history.replaceState(null, "", "#browse/" + encodeURIComponent(sjUrl));
+              document.title = hostOf(sjUrl) + " · Glitch Alley";
+            });
+          }
+          sjUrl = url;
+          msg("LOADING " + hostOf(url).toUpperCase() + "…");
+          sj.go(url);
+        }).catch(function (err) { if (mode === "web") msg("PROXY ERROR\n" + err.message); });
+      }
+
+      function dropWeb() {
+        if (sj) { sj.frame.remove(); sj = null; sjUrl = ""; }
+      }
+
+      // ================= start =================
+      addEventListener("hashchange", route);
+      fetch(ROOT + "games/catalog.json", { cache: "no-cache" })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          // Only games with official cover art make it into the arcade.
+          games = d.games.filter(function (g) { return g.cover; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+          games.forEach(function (g) { byId[g.id] = g; });
+          build();
+          route();
+        })
+        .catch(function () { $("empty").hidden = false; $("empty").textContent = "COULDN'T LOAD THE GAME LIST. REFRESH TO TRY AGAIN."; route(); });
+    })();
+  </script>
+</body>
+</html>

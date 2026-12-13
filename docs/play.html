@@ -44,6 +44,18 @@
         text.textContent = message;
       }
 
+      // Tell the page around us (the arcade cabinet) which keys are down, so
+      // its joystick and buttons move. Messages work across origins, and
+      // document.open() wipes listeners, so this runs again after a game is written in.
+      function sendKey(e) { parent.postMessage({ bpKey: e.type, code: e.code || "" }, "*"); }
+      function hookKeys() {
+        if (parent === window) return;
+        addEventListener("keydown", sendKey, true);
+        addEventListener("keyup", sendKey, true);
+        addEventListener("blur", sendKey);
+      }
+      hookKeys();
+
       function playFlash(game) {
         window.RufflePlayer = window.RufflePlayer || {};
         window.RufflePlayer.config = {
@@ -95,6 +107,7 @@
               document.open();
               document.write(html);
               document.close();
+              hookKeys();
               if (window.BrickyShield) window.BrickyShield.watch();
             });
         })

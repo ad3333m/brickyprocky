@@ -334,10 +334,12 @@ async function main() {
         // Hand-added games also fill the wide "Featured" banner, so keep them big.
         coverJobs.push({ from: file, to: path.join(OUT, "thumbs", g.id + ".webp"), width: 1280 });
         entry.thumb = "games/thumbs/" + g.id + ".webp";
+        entry.cover = "site";
       }
     } else if (coverFiles.has(g.slug)) {
       coverJobs.push({ from: coverFiles.get(g.slug), to: path.join(OUT, "thumbs", g.id + ".webp") });
       entry.thumb = "games/thumbs/" + g.id + ".webp";
+      entry.cover = "site"; // the source site's own art: real, so the arcade lists it
     } else if (fs.existsSync(path.join(OUT, "thumbs", g.id + ".webp"))) {
       entry.thumb = "games/thumbs/" + g.id + ".webp"; // found or snapped on an earlier run
     }

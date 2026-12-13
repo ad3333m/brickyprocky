@@ -99,12 +99,21 @@ const SOURCES = {
   },
 };
 
+// --all: look up official store art for EVERY game (not only coverless ones),
+// replace the cover when found and mark it with game.cover = <source>. The
+// arcade only lists games that have game.cover. Flashpoint is skipped here:
+// its "logos" are mostly fan screenshots.
+const ALL = process.argv.includes("--all");
+if (ALL) delete SOURCES.flashpoint;
+
 async function main() {
   const catalog = JSON.parse(fs.readFileSync(CATALOG, "utf8"));
   const badFile = path.join(ROOT, "tools", "bad-covers.json");
   const bad = fs.existsSync(badFile) ? new Set(JSON.parse(fs.readFileSync(badFile, "utf8"))) : new Set();
-  const todo = catalog.games.filter((g) => !bad.has(g.id) && (!g.thumb || !fs.existsSync(path.join(ROOT, "docs", g.thumb))));
-  console.log(`${todo.length} games without a cover`);
+  const todo = ALL
+    ? catalog.games.filter((g) => !bad.has(g.id))
+    : catalog.games.filter((g) => !bad.has(g.id) && (!g.thumb || !fs.existsSync(path.join(ROOT, "docs", g.thumb))));
+  console.log(ALL ? `${todo.length} games to look up` : `${todo.length} games without a cover`);
 
   fs.mkdirSync(path.join(CACHE, "covers"), { recursive: true });
   const jobs = [];
@@ -137,7 +146,10 @@ async function main() {
     execFileSync("python", [path.join(ROOT, "tools", "make_covers.py"), jobFile], { stdio: "inherit" });
   }
   for (const game of catalog.games) {
-    if (found[game.id] && fs.existsSync(path.join(GAMES, "thumbs", game.id + ".webp"))) game.thumb = `games/thumbs/${game.id}.webp`;
+    if (found[game.id] && fs.existsSync(path.join(GAMES, "thumbs", game.id + ".webp"))) {
+      game.thumb = `games/thumbs/${game.id}.webp`;
+      game.cover = found[game.id];
+    } else if (ALL && game.cover !== "site") delete game.cover;
   }
   fs.writeFileSync(CATALOG, JSON.stringify(catalog));
 
