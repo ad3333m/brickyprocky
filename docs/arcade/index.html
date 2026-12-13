@@ -62,8 +62,9 @@
     .mi:focus::before, .mi:hover::before { content: "▶"; position: absolute; left: 16px; color: var(--pink); animation: blink .6s steps(1) infinite; }
     .recent { width: min(860px, 100%); margin-top: 34px; }
     .recent h2, .sect { margin: 0 0 12px; font: 11px "Press Start 2P", monospace; color: var(--cyan); text-shadow: 2px 2px 0 #000; }
-    /* The dev pin, disguised as a build number, barely visible in the corner. */
-    .build { position: fixed; right: 8px; bottom: 6px; font: 8px "Press Start 2P", monospace; color: #fff; opacity: .1; pointer-events: none; user-select: none; }
+    /* The dev pin, disguised as a build number, faint in the terminal's corner only while it asks for the pin. */
+    .t-frame { position: relative; }
+    .build { position: absolute; right: 14px; bottom: 10px; font: 8px "Press Start 2P", monospace; color: #fff; opacity: .1; pointer-events: none; user-select: none; }
     .hint { margin-top: auto; padding-top: 30px; font-size: 20px; color: #b9a6ef; text-align: center; text-shadow: 2px 2px 0 #000; }
 
     /* ---------- library ---------- */
@@ -198,7 +199,6 @@
       <div class="grid small" id="recent"></div>
     </section>
     <p class="hint">W / S TO MOVE · ENTER TO SELECT</p>
-    <span class="build" aria-hidden="true">BUILD 43682</span>
   </main>
 
   <!-- GAME LIBRARY -->
@@ -286,6 +286,7 @@
       <div class="t-bar"><span>GLITCH OS v8.0 · TERMINAL</span><button id="tClose" aria-label="Close terminal">X</button></div>
       <div class="t-out" id="tOut"></div>
       <form class="t-line" id="tForm"><span id="tPs"></span><input id="tIn" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Command" /></form>
+      <span class="build" id="tPin" hidden aria-hidden="true">BUILD 43682</span>
     </div>
   </div>
 
@@ -567,20 +568,34 @@
         out('<span class="y">GLITCH OS v8.0 · BOOTING…</span>');
         setTimeout(function () { run("fastfetch"); out('TYPE <span class="y">help</span> FOR COMMANDS.'); $("tIn").focus(); }, 500);
       }
-      function closeTerm() { $("term").hidden = true; if (view === "home") $("menu").firstElementChild.focus({ preventScroll: true }); }
+      var pinMode = false;
+      function askPin() { // "dev" on its own: ask for the pin, and only now show the faint hint
+        pinMode = true;
+        $("tPs").textContent = "ENTER PIN:";
+        $("tIn").type = "password";
+        $("tPin").hidden = false;
+        out('<span class="y">DEV ACCESS REQUESTED.</span>');
+      }
+      function endPin() { pinMode = false; $("tPs").textContent = ps(); $("tIn").type = "text"; $("tPin").hidden = true; }
+      function closeTerm() { endPin(); $("term").hidden = true; if (view === "home") $("menu").firstElementChild.focus({ preventScroll: true }); }
       $("tClose").onclick = closeTerm;
       $("term").addEventListener("click", function () { if (!String(getSelection())) $("tIn").focus(); });
       $("tForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var v = $("tIn").value;
         $("tIn").value = "";
+        if (pinMode) {
+          endPin();
+          out('<span class="c">ENTER PIN:</span> ' + "*".repeat(v.trim().length));
+          return v.trim() ? run("dev " + v.trim()) : out("CANCELLED");
+        }
         out('<span class="c">' + esc(ps()) + "</span> " + esc(v));
         if (v.trim()) { tHist.push(v); tPos = tHist.length; run(v.trim()); }
       });
       $("tIn").addEventListener("keydown", function (e) {
         if (e.key === "ArrowUp" && tPos > 0) { $("tIn").value = tHist[--tPos]; e.preventDefault(); }
         else if (e.key === "ArrowDown") { tPos = Math.min(tPos + 1, tHist.length); $("tIn").value = tHist[tPos] || ""; e.preventDefault(); }
-        else if (e.key === "Escape") closeTerm();
+        else if (e.key === "Escape") { if (pinMode) { endPin(); out("CANCELLED"); } else closeTerm(); }
       });
 
       // "help" is a trap: a pixel trollface that only leaves once you type "sorry".
@@ -642,7 +657,7 @@
         if (c === "dev") {
           if (rest[0] === "login") rest.shift();
           if (rest[0] === "off") { store.set("devkey", ""); isDev = false; reconnect(); return out("DEV MODE OFF"); }
-          if (!rest[0]) return out("USAGE: dev <pin>");
+          if (!rest[0]) return askPin();
           if (!ws || ws.readyState !== 1) return out('<span class="r">NOT CONNECTED TO THE ARCADE SERVER</span>');
           store.set("devkey", rest[0]);
           devAsked = true;
@@ -719,7 +734,7 @@
         ws.onmessage = function (e) {
           var m;
           try { m = JSON.parse(e.data); } catch (x) { return; }
-          if (m.t === "hello") { myName = m.name; $("tPs").textContent = ps(); }
+          if (m.t === "hello") { myName = m.name; if (!pinMode) $("tPs").textContent = ps(); }
           else if (m.t === "count") { online = m.n; [].forEach.call(document.querySelectorAll(".nOnline"), function (el) { el.textContent = m.n; }); }
           else if (m.t === "who") who = m.list;
           else if (m.t === "dev") {
