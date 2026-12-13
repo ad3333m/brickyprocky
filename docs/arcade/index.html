@@ -62,6 +62,8 @@
     .mi:focus::before, .mi:hover::before { content: "▶"; position: absolute; left: 16px; color: var(--pink); animation: blink .6s steps(1) infinite; }
     .recent { width: min(860px, 100%); margin-top: 34px; }
     .recent h2, .sect { margin: 0 0 12px; font: 11px "Press Start 2P", monospace; color: var(--cyan); text-shadow: 2px 2px 0 #000; }
+    /* The dev pin, disguised as a build number, barely visible in the corner. */
+    .build { position: fixed; right: 8px; bottom: 6px; font: 8px "Press Start 2P", monospace; color: #fff; opacity: .1; pointer-events: none; user-select: none; }
     .hint { margin-top: auto; padding-top: 30px; font-size: 20px; color: #b9a6ef; text-align: center; text-shadow: 2px 2px 0 #000; }
 
     /* ---------- library ---------- */
@@ -196,6 +198,7 @@
       <div class="grid small" id="recent"></div>
     </section>
     <p class="hint">W / S TO MOVE · ENTER TO SELECT</p>
+    <span class="build" aria-hidden="true">BUILD 43682</span>
   </main>
 
   <!-- GAME LIBRARY -->
@@ -613,12 +616,12 @@
         ["msg <name|all> <text>", "pop up a message"], ["flip <name|all>", "screen upside down (8s)"],
         ["shake <name|all>", "earthquake (3s)"], ["party <name|all>", "confetti"], ["dev off", "leave dev mode"]];
       function table(rows) { return rows.map(function (r) { return '<span class="k">' + esc(r[0].padEnd(24)) + "</span>" + esc(r[1]); }).join("\n"); }
-      function denied() { out('<span class="r">DEV ONLY. UNLOCK WITH: dev &lt;key&gt;</span>'); }
+      function denied() { out('<span class="r">DEV ONLY. UNLOCK WITH: dev &lt;pin&gt;</span>'); }
 
       function run(line) {
         var a = line.split(/\s+/), c = a[0].toLowerCase(), rest = a.slice(1);
         if (c === "help") return troll();
-        if (c === "devhelp") return out((isDev ? "" : '<span class="r">LOCKED. UNLOCK WITH: dev &lt;key&gt;</span>\n') + table(DEVHELP));
+        if (c === "devhelp") return out((isDev ? "" : '<span class="r">LOCKED. UNLOCK WITH: dev &lt;pin&gt;</span>\n') + table(DEVHELP));
         if (c === "clear") { $("tOut").innerHTML = ""; return; }
         if (c === "exit" || c === "quit") return closeTerm();
         if (c === "fastfetch" || c === "neofetch") return fastfetch();
@@ -639,11 +642,12 @@
         if (c === "dev") {
           if (rest[0] === "login") rest.shift();
           if (rest[0] === "off") { store.set("devkey", ""); isDev = false; reconnect(); return out("DEV MODE OFF"); }
-          if (!rest[0]) return out("USAGE: dev <key>");
+          if (!rest[0]) return out("USAGE: dev <pin>");
           if (!ws || ws.readyState !== 1) return out('<span class="r">NOT CONNECTED TO THE ARCADE SERVER</span>');
           store.set("devkey", rest[0]);
+          devAsked = true;
           liveSend({ t: "dev", key: rest[0] });
-          return out("CHECKING KEY…");
+          return out("CHECKING PIN…");
         }
         if (c === "playersonline") {
           if (!isDev) return denied();
@@ -704,7 +708,7 @@
 
       // ================= live: who's online, sign up, dev pranks =================
       var LIVE = "https://glitch-alley-live.4demsher.workers.dev";
-      var nick = store.get("name", ""), ws = null, wsWait = 2000, online = 0, who = [], isDev = false, myName = "";
+      var devAsked = false, nick = store.get("name", ""), ws = null, wsWait = 2000, online = 0, who = [], isDev = false, myName = "";
       function liveSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
       function status() { liveSend({ t: "status", view: view, game: mode === "game" ? $("cabName").textContent : "" }); }
       function reconnect() { wsWait = 100; if (ws) ws.close(); }
@@ -721,7 +725,10 @@
           else if (m.t === "dev") {
             isDev = m.ok;
             if (!m.ok) store.set("devkey", "");
-            if (termOpen()) out(m.ok ? '<span class="y">DEV MODE ON. TYPE devhelp</span>' : '<span class="r">WRONG DEV KEY</span>');
+            if (termOpen()) out(m.ok ? '<span class="y">DEV MODE ON. TYPE devhelp</span>' : '<span class="r">' + (m.locked ? "TOO MANY WRONG PINS. TRY AGAIN IN 10 MIN" : "WRONG PIN") + "</span>");
+            if (m.ok && devAsked) sfx([[1047, 0, 0.09, "square", 0.05], [1319, 0.07, 0.09, "square", 0.05], [1568, 0.14, 0.09, "square", 0.05], [2093, 0.21, 0.5, "triangle", 0.09],
+              [2637, 0.29, 0.45, "triangle", 0.05], [3136, 0.37, 0.6, "sine", 0.05], [1047, 0.21, 0.7, "triangle", 0.05]]);
+            devAsked = false;
           }
           else if (m.t === "sent") { if (termOpen()) out('<span class="y">' + esc(m.cmd.toUpperCase()) + " SENT TO " + m.n + " PLAYER" + (m.n === 1 ? "" : "S") + "</span>"); }
           else if (m.t === "cmd") prank(m.cmd, m.text, m.from);

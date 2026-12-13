@@ -9,7 +9,7 @@
 //
 // Socket messages, client -> server:
 //   {t:"status", view, game}           what the player is looking at
-//   {t:"dev", key}                     unlock dev commands (key = DEV_KEY secret)
+//   {t:"dev", key}                     unlock dev commands (key = DEV_KEY secret, a 5-digit pin)
 //   {t:"send", to, cmd, text}          dev only: prank NAME or "all"
 // server -> client:
 //   {t:"hello", name} {t:"count", n} {t:"cmd", cmd, text, from}
@@ -63,11 +63,11 @@ export class Lobby extends DurableObject {
 
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === "/live" && req.headers.get("upgrade") === "websocket") return this.join(url);
+    if (url.pathname === "/live" && req.headers.get("upgrade") === "websocket") return this.join(url, req.headers.get("cf-connecting-ip") || "");
     return new Response("glitch alley live", { status: 404 });
   }
 
-  async join(url) {
+  async join(url, ip) {
     let name = String(url.searchParams.get("n") || "").trim().toUpperCase();
     if (!NAME.test(name) || name === "ALL") name = "GUEST" + String(Math.floor(1000 + Math.random() * 9000));
     const taken = new Set(this.open().map((ws) => ws.deserializeAttachment().name));
@@ -75,7 +75,7 @@ export class Lobby extends DurableObject {
 
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ name, dev: false, fails: 0, view: "home", game: "", since: Date.now() });
+    server.serializeAttachment({ name, ip, dev: false, fails: 0, view: "home", game: "", since: Date.now() });
     server.send(JSON.stringify({ t: "hello", name }));
     this.changed();
     return new Response(null, { status: 101, webSocket: client });
@@ -115,6 +115,11 @@ export class Lobby extends DurableObject {
       ws.serializeAttachment(me);
       this.changed();
     } else if (m.t === "dev") {
+      // A 5-digit pin is guessable, so each network gets 5 wrong tries per 10 minutes.
+      // ponytail: kept in memory, so it resets if the object restarts; fine for a pin.
+      this.fails = this.fails || new Map();
+      const f = this.fails.get(me.ip);
+      if (f && f.n >= 5 && Date.now() - f.at < 600000) return ws.send(JSON.stringify({ t: "dev", ok: false, locked: true }));
       if (await sameSecret(m.key, this.env.DEV_KEY)) {
         me.dev = true;
         ws.serializeAttachment(me);
@@ -122,6 +127,9 @@ export class Lobby extends DurableObject {
         this.changed();
       } else {
         me.fails += 1;
+        const g = f && Date.now() - f.at < 600000 ? f : { n: 0, at: Date.now() };
+        g.n += 1;
+        this.fails.set(me.ip, g);
         ws.serializeAttachment(me);
         ws.send(JSON.stringify({ t: "dev", ok: false }));
         if (me.fails >= 3) ws.close(4003, "too many wrong keys");
