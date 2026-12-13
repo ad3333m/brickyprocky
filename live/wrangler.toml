@@ -9,13 +9,6 @@ compatibility_date = "2025-12-01"
 name = "LOBBY"
 class_name = "Lobby"
 
-# Player names live in D1 (the account's free Durable Object storage writes run
-# out daily). Table: players(name PRIMARY KEY, token_hash, created).
-[[d1_databases]]
-binding = "DB"
-database_name = "glitch-alley-players"
-database_id = "c6e1e769-71c4-431e-899c-d62f73e67863"
-
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Lobby"]

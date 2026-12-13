@@ -1,23 +1,24 @@
-// Glitch Alley live server: name signups, who's online, and dev pranks.
+// Glitch Alley live server: who's online, and dev pranks.
 //
-// One Durable Object ("lobby") holds every open connection, so names stay
-// unique and a dev command reaches everyone at once. Players never send
-// anything but their name and which screen/game they're on.
+// One Durable Object ("lobby") holds every open connection, so a dev
+// command reaches everyone at once. Players never send anything but the name
+// they typed on entry and which screen/game they're on. Names aren't accounts:
+// a name already online gets a number added (ADAM, ADAM2...).
 //
-//   POST /signup {name}        -> {name, token}   (token stays in the browser)
-//   GET  /live?n=NAME&t=TOKEN  -> WebSocket       (no name/token = guest)
+//   GET /live?n=NAME  -> WebSocket
 //
 // Socket messages, client -> server:
 //   {t:"status", view, game}           what the player is looking at
 //   {t:"dev", key}                     unlock dev commands (key = DEV_KEY secret)
 //   {t:"send", to, cmd, text}          dev only: prank NAME or "all"
 // server -> client:
-//   {t:"hello", name, member} {t:"count", n} {t:"cmd", cmd, text, from}
+//   {t:"hello", name} {t:"count", n} {t:"cmd", cmd, text, from}
 //   {t:"dev", ok} {t:"who", list} {t:"sent", n, cmd, to}
 
 import { DurableObject } from "cloudflare:workers";
 
-const ORIGINS = ["https://ad3333m.github.io", "http://localhost:8093"];
+const ORIGINS = ["https://glitchalley.pages.dev", "https://ad3333m.github.io", "http://localhost:8093"];
+const IDLE_MS = 90000; // pages send "ping" every 30s; a socket silent this long is a ghost
 const NAME = /^[A-Z0-9_]{3,12}$/;
 const CMDS = new Set(["scare", "msg", "flip", "shake", "party"]);
 
@@ -25,18 +26,14 @@ function cors(req) {
   const origin = req.headers.get("origin");
   return {
     "access-control-allow-origin": ORIGINS.includes(origin) ? origin : ORIGINS[0],
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "GET, OPTIONS",
     vary: "origin",
   };
 }
 
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
 async function sha256(text) {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 }
-const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function sameSecret(given, real) {
   if (typeof given !== "string" || !real) return false;
@@ -58,51 +55,48 @@ export default {
 };
 
 export class Lobby extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // Answers pings without waking the object; the timestamp shows who's still there.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === "/signup" && req.method === "POST") return this.signup(req);
     if (url.pathname === "/live" && req.headers.get("upgrade") === "websocket") return this.join(url);
     return new Response("glitch alley live", { status: 404 });
   }
 
-  // ponytail: no per-IP signup limit; add one if bots start grabbing names.
-  async signup(req) {
-    let name;
-    try { name = String((await req.json()).name || "").trim().toUpperCase(); } catch { return json({ error: "bad request" }, 400); }
-    if (!NAME.test(name) || name === "ALL" || name.startsWith("GUEST")) return json({ error: "3-12 letters, numbers or _" }, 400);
-    const token = hex(crypto.getRandomValues(new Uint8Array(24)).buffer);
-    const res = await this.env.DB.prepare("INSERT INTO players (name, token_hash, created) VALUES (?, ?, ?) ON CONFLICT(name) DO NOTHING")
-      .bind(name, hex(await sha256(token)), Date.now()).run();
-    if (!res.meta.changes) return json({ error: "name taken" }, 409);
-    return json({ name, token });
-  }
-
   async join(url) {
-    let name = String(url.searchParams.get("n") || "").toUpperCase();
-    const token = url.searchParams.get("t") || "";
-    const stored = NAME.test(name) && token
-      ? await this.env.DB.prepare("SELECT token_hash FROM players WHERE name = ?").bind(name).first("token_hash")
-      : null;
-    const member = !!stored && stored === hex(await sha256(token));
-    if (!member) name = "GUEST" + String(Math.floor(1000 + Math.random() * 9000));
+    let name = String(url.searchParams.get("n") || "").trim().toUpperCase();
+    if (!NAME.test(name) || name === "ALL") name = "GUEST" + String(Math.floor(1000 + Math.random() * 9000));
+    const taken = new Set(this.open().map((ws) => ws.deserializeAttachment().name));
+    for (let i = 2, base = name.slice(0, 10); taken.has(name); i++) name = base + i;
 
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ name, member, dev: false, fails: 0, view: "home", game: "", since: Date.now() });
-    server.send(JSON.stringify({ t: "hello", name, member }));
+    server.serializeAttachment({ name, dev: false, fails: 0, view: "home", game: "", since: Date.now() });
+    server.send(JSON.stringify({ t: "hello", name }));
     this.changed();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   open() {
-    return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN);
+    const now = Date.now();
+    return this.ctx.getWebSockets().filter((ws) => {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      const seen = Math.max(+(this.ctx.getWebSocketAutoResponseTimestamp(ws) || 0), ws.deserializeAttachment().since);
+      if (now - seen < IDLE_MS) return true;
+      try { ws.close(1001, "timed out"); } catch { /* gone */ }
+      return false;
+    });
   }
 
   // Someone came, went or moved: new head count for all, full list for devs.
   changed() {
     const sockets = this.open();
     const people = sockets.map((ws) => ws.deserializeAttachment());
-    const list = people.map(({ name, member, dev, view, game, since }) => ({ name, member, dev, view, game, since }));
+    const list = people.map(({ name, dev, view, game, since }) => ({ name, dev, view, game, since }));
     const count = JSON.stringify({ t: "count", n: sockets.length });
     const who = JSON.stringify({ t: "who", list });
     sockets.forEach((ws, i) => {
@@ -134,7 +128,7 @@ export class Lobby extends DurableObject {
       }
     } else if (m.t === "send" && me.dev && CMDS.has(m.cmd)) {
       const to = String(m.to || "").toUpperCase();
-      const out = JSON.stringify({ t: "cmd", cmd: m.cmd, text: String(m.text || "").slice(0, 200), from: me.member ? me.name : "THE ARCADE" });
+      const out = JSON.stringify({ t: "cmd", cmd: m.cmd, text: String(m.text || "").slice(0, 200), from: me.name });
       let n = 0;
       for (const s of this.open()) {
         if (s === ws) continue;

@@ -121,8 +121,9 @@
     .cros #deck { width: 320px; height: 72px; }
     .cros .logo .l1 { animation: none; }
 
-    /* ---------- sign up ---------- */
-    .su { max-width: 600px; margin: 30px auto; padding: 26px 22px; text-align: center; border: 4px solid var(--yellow); background: #140629e6; }
+    /* ---------- name prompt (first visit) ---------- */
+    #namer { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 14px; background: #0b0420f0; }
+    .su { width: min(600px, 100%); padding: 26px 22px; text-align: center; border: 4px solid var(--yellow); background: #140629e6; }
     .su h2 { margin: 0 0 20px; font: 18px "Press Start 2P", monospace; color: var(--yellow); text-shadow: 3px 3px 0 var(--pink); }
     .su form { display: flex; gap: 10px; }
     .su .field { flex: 1; min-width: 0; text-align: center; text-transform: uppercase; font-size: 34px; letter-spacing: 6px; }
@@ -189,7 +190,6 @@
       <button class="mi notch" data-go="games">PLAY GAMES <small class="nGames"></small></button>
       <button class="mi notch" data-go="random">RANDOM GAME</button>
       <button class="mi notch" data-go="web">WEB PROXY</button>
-      <button class="mi notch" data-go="signup" id="miSign">SIGN UP</button>
     </nav>
     <section class="recent" id="recentBox" hidden>
       <h2>▶ CONTINUE</h2>
@@ -261,20 +261,15 @@
     </div>
   </section>
 
-  <!-- SIGN UP -->
-  <main id="signup" class="view" hidden>
-    <div class="top">
-      <button class="pbtn alt notch" data-go="">◀ HOME</button>
-      <h1>SIGN UP</h1>
-    </div>
+  <!-- NAME PROMPT: asked once, on the first visit -->
+  <div id="namer" hidden>
     <div class="su notch">
       <h2>ENTER YOUR NAME</h2>
-      <form id="suForm"><input class="field notch" id="suIn" maxlength="12" placeholder="AAA" autocomplete="off" spellcheck="false" aria-label="Player name" /><button class="pbtn notch">GO ▶</button></form>
+      <form id="suForm"><input class="field notch" id="suIn" maxlength="12" placeholder="AAA" autocomplete="off" spellcheck="false" aria-label="Your name" /><button class="pbtn notch">GO ▶</button></form>
       <p class="status" id="suMsg"></p>
-      <div id="suMe" hidden><button class="pbtn alt notch" id="suOut">SIGN OUT</button></div>
-      <p class="note">Your name shows to other players while you're online. No email or password: this browser keeps your spot, so signing out loses the name.</p>
+      <p class="note">Other players see this name while you're online. 3-12 letters, numbers or _.</p>
     </div>
-  </main>
+  </div>
 
   <!-- KONAMI CODE: three warnings, then the terminal -->
   <div id="ask" hidden role="alertdialog" aria-labelledby="askText">
@@ -340,9 +335,9 @@
       function show(v) {
         if (view === "cab" && v !== "cab") leaveCab();
         view = v;
-        ["home", "lib", "web", "signup", "cab"].forEach(function (id) { $(id).hidden = id !== v; });
+        ["home", "lib", "web", "cab"].forEach(function (id) { $(id).hidden = id !== v; });
         $("scan").hidden = v === "cab";
-        if (v !== "cab") document.title = { home: "Glitch Alley", lib: "Games · Glitch Alley", web: "Web Proxy · Glitch Alley", signup: "Sign Up · Glitch Alley" }[v];
+        if (v !== "cab") document.title = { home: "Glitch Alley", lib: "Games · Glitch Alley", web: "Web Proxy · Glitch Alley" }[v];
         setTimeout(status, 0);
         if (v === "home") { renderRecent(); $("plays").textContent = store.get("plays", 0); }
       }
@@ -351,7 +346,7 @@
         var h = decodeURIComponent(location.hash.slice(1)), m;
         if ((m = h.match(/^play\/(.+)$/))) return playGame(m[1]);
         if ((m = h.match(/^browse\/(.+)$/))) return browse(m[1]);
-        show(h === "games" ? "lib" : h === "web" ? "web" : h === "signup" ? "signup" : "home");
+        show(h === "games" ? "lib" : h === "web" ? "web" : "home");
         if (view === "home" && document.activeElement === document.body) $("menu").firstElementChild.focus({ preventScroll: true });
       }
 
@@ -427,7 +422,7 @@
 
       // Home menu: W/S or arrows move, Enter/Space pick (the focused button clicks itself).
       addEventListener("keydown", function (e) {
-        if (view !== "home" || !$("ask").hidden || !$("term").hidden) return;
+        if (view !== "home" || !$("ask").hidden || !$("term").hidden || !$("namer").hidden) return;
         var items = [].slice.call($("menu").children), i = items.indexOf(document.activeElement);
         var step = { KeyW: -1, ArrowUp: -1, KeyS: 1, ArrowDown: 1 }[e.code];
         if (step) { e.preventDefault(); items[(i + step + items.length) % items.length].focus(); }
@@ -614,7 +609,7 @@
           sfx([[392, 0, 0.12], [330, 0.16, 0.12], [262, 0.32, 0.12], [196, 0.48, 0.35, "sawtooth", 0.06]]);
         }, 700);
       }
-      var DEVHELP = [["who", "everyone online + what they play"], ["scare <name|all>", "full-screen jumpscare"],
+      var DEVHELP = [["playersonline", "names of everyone online"], ["who", "everyone online + what they play"], ["scare <name|all>", "full-screen jumpscare"],
         ["msg <name|all> <text>", "pop up a message"], ["flip <name|all>", "screen upside down (8s)"],
         ["shake <name|all>", "earthquake (3s)"], ["party <name|all>", "confetti"], ["dev off", "leave dev mode"]];
       function table(rows) { return rows.map(function (r) { return '<span class="k">' + esc(r[0].padEnd(24)) + "</span>" + esc(r[1]); }).join("\n"); }
@@ -627,7 +622,7 @@
         if (c === "clear") { $("tOut").innerHTML = ""; return; }
         if (c === "exit" || c === "quit") return closeTerm();
         if (c === "fastfetch" || c === "neofetch") return fastfetch();
-        if (c === "whoami") return out(esc(myName || "GUEST") + (me ? " (SIGNED UP)" : " (GUEST)") + (isDev ? " · DEV" : ""));
+        if (c === "whoami") return out(esc(myName || nick || "NOBODY") + (isDev ? " · DEV" : ""));
         if (c === "online") return out(online + " PLAYER" + (online === 1 ? "" : "S") + " ONLINE");
         if (c === "games") return out(games.length + " GAMES. TRY: " + esc(games.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 6).map(function (g) { return g.name; }).join(", ")));
         if (c === "play") {
@@ -641,7 +636,6 @@
         }
         if (c === "random") { closeTerm(); return go("random"); }
         if (c === "proxy") { if (!rest.length) return out("USAGE: proxy <url>"); closeTerm(); return openUrl(toUrl(rest.join(" "))); }
-        if (c === "signup") { closeTerm(); location.hash = "signup"; return; }
         if (c === "dev") {
           if (rest[0] === "login") rest.shift();
           if (rest[0] === "off") { store.set("devkey", ""); isDev = false; reconnect(); return out("DEV MODE OFF"); }
@@ -651,11 +645,15 @@
           liveSend({ t: "dev", key: rest[0] });
           return out("CHECKING KEY…");
         }
+        if (c === "playersonline") {
+          if (!isDev) return denied();
+          return out('<span class="y">' + who.length + " ONLINE</span>\n" + esc(who.map(function (p) { return p.name; }).join("\n")));
+        }
         if (c === "who") {
           if (!isDev) return denied();
           return out(who.map(function (p) {
             var mins = Math.round((Date.now() - p.since) / 60000);
-            return '<span class="' + (p.dev ? "y" : p.member ? "w" : "") + '">' + esc(p.name.padEnd(13)) + "</span>" + esc((p.game ? "PLAYING " + p.game : String(p.view).toUpperCase()) + " · " + mins + "M");
+            return '<span class="' + (p.dev ? "y" : "w") + '">' + esc(p.name.padEnd(13)) + "</span>" + esc((p.game ? "PLAYING " + p.game : String(p.view).toUpperCase()) + " · " + mins + "M");
           }).join("\n") || "NOBODY");
         }
         if (["scare", "msg", "flip", "shake", "party"].indexOf(c) !== -1) {
@@ -706,13 +704,13 @@
 
       // ================= live: who's online, sign up, dev pranks =================
       var LIVE = "https://glitch-alley-live.4demsher.workers.dev";
-      var me = store.get("me", null), ws = null, wsWait = 2000, online = 0, who = [], isDev = false, myName = "";
+      var nick = store.get("name", ""), ws = null, wsWait = 2000, online = 0, who = [], isDev = false, myName = "";
       function liveSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
       function status() { liveSend({ t: "status", view: view, game: mode === "game" ? $("cabName").textContent : "" }); }
       function reconnect() { wsWait = 100; if (ws) ws.close(); }
       function connect() {
-        var q = me ? "?n=" + encodeURIComponent(me.name) + "&t=" + encodeURIComponent(me.token) : "";
-        try { ws = new WebSocket(LIVE.replace(/^http/, "ws") + "/live" + q); } catch (e) { return; }
+        if (!nick) return;
+        try { ws = new WebSocket(LIVE.replace(/^http/, "ws") + "/live?n=" + encodeURIComponent(nick)); } catch (e) { return; }
         ws.onopen = function () { wsWait = 2000; status(); var k = store.get("devkey", ""); if (k) liveSend({ t: "dev", key: k }); };
         ws.onmessage = function (e) {
           var m;
@@ -731,30 +729,19 @@
         ws.onclose = function () { ws = null; isDev = false; setTimeout(connect, wsWait); wsWait = Math.min(wsWait * 2, 30000); };
       }
 
-      function updateMe() {
-        $("miSign").textContent = me ? "PLAYER: " + me.name : "SIGN UP";
-        $("suMe").hidden = !me;
-        $("suForm").hidden = !!me;
-        if (me) suMsg("YOU ARE " + me.name, "ok");
-      }
       function suMsg(text, state) { $("suMsg").className = "status " + (state || ""); $("suMsg").textContent = text; }
+      function askName() { $("namer").hidden = false; $("suIn").value = nick; $("suIn").focus(); }
       $("suForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var name = $("suIn").value.trim().toUpperCase();
-        if (!/^[A-Z0-9_]{3,12}$/.test(name)) return suMsg("3-12 LETTERS, NUMBERS OR _", "bad");
-        suMsg("SAVING…");
-        fetch(LIVE + "/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name }) })
-          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-          .then(function (res) {
-            if (!res.ok) return suMsg(String(res.d.error || "SIGN UP FAILED").toUpperCase(), "bad");
-            me = res.d;
-            store.set("me", me);
-            updateMe();
-            reconnect();
-          })
-          .catch(function () { suMsg("CAN'T REACH THE ARCADE SERVER", "bad"); });
+        if (!/^[A-Z0-9_]{3,12}$/.test(name) || name === "ALL") return suMsg("3-12 LETTERS, NUMBERS OR _", "bad");
+        nick = name;
+        store.set("name", name);
+        $("namer").hidden = true;
+        suMsg("");
+        if (ws) reconnect(); else connect();
+        if (view === "home") $("menu").firstElementChild.focus({ preventScroll: true });
       });
-      $("suOut").onclick = function () { me = null; store.set("me", null); updateMe(); suMsg(""); reconnect(); };
 
       // ---- pranks a dev sends ----
       var SKULL = [
@@ -797,8 +784,8 @@
       }
 
       if (/CrOS/.test(navigator.userAgent)) document.documentElement.classList.add("cros");
-      updateMe();
-      connect();
+      if (nick) connect(); else askName();
+      setInterval(function () { if (ws && ws.readyState === 1) ws.send("ping"); }, 30000);
 
       // Keys pressed inside a game arrive from play.html as messages.
       addEventListener("message", function (e) {
