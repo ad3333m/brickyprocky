@@ -168,6 +168,11 @@
     .toast b { display: block; font-weight: 400; color: var(--pink); }
     .flip #cab, .flip .view, .flip #sky { transform: rotate(180deg); transition: transform .5s steps(5); }
     .shake #cab, .shake .view { animation: shake .08s steps(2) infinite; }
+    #troll { position: fixed; inset: 0; z-index: 320; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #fff; }
+    #troll canvas { width: min(80vw, 80vh); height: auto; image-rendering: pixelated; animation: tbob .5s steps(2) infinite; }
+    #troll p { margin: 0; font: clamp(16px, 3vw, 28px) "Press Start 2P", monospace; color: #000; }
+    #troll .field { width: min(380px, 80vw); text-align: center; }
+    @keyframes tbob { 50% { transform: translateY(-6px) rotate(-3deg); } }
     @media (max-width: 560px), (max-height: 560px) { #deck { width: 320px; height: 72px; } .cab-name { font-size: 9px; } }
   </style>
 </head>
@@ -580,10 +585,35 @@
         else if (e.key === "Escape") closeTerm();
       });
 
-      var HELP = [["help", "this list"], ["fastfetch", "system info"], ["clear", "clear the screen"], ["whoami", "who you are"],
-        ["online", "players online now"], ["games", "game count + some picks"], ["play <name>", "start a game"], ["random", "start a random game"],
-        ["proxy <url>", "open a site in the proxy"], ["signup", "pick your player name"], ["dev <key>", "unlock dev mode"],
-        ["devhelp", "dev commands"], ["exit", "leave the terminal"]];
+      // "help" is a trap: a pixel trollface that only leaves once you type "sorry".
+      var TROLL = [
+        "..........KKKKKKKKKKKK..........", "......KKKKWWWWWWWWWWWWKKKK......", "....KKWWWWWWWWWWWWWWWWWWWWKK....", "...KWWWWWWWWWWWWWWWWWWWWWWWWK...",
+        "..KWWWKKKKKWWWWWWWWWWKKKKKWWWK..", ".KWWKKWWWWWKKWWWWWWKKWWWWWKKWWK.", ".KWWWWWKKKWWWWWWWWWWWWKKKWWWWWK.", "KWWWWKKWKWKKWWWWWWWWKKWKWKKWWWWK",
+        "KWWWWWWKKKWWWWWWWWWWWWKKKWWWWWWK", "KWWWWWWWWWWWWWKWWKWWWWWWWWWWWWWK", "KWWWWWWWWWWWWWWKKWWWWWWWWWWWWWWK", "KWKKWWWWWWWWWWWWWWWWWWWWWWWWKKWK",
+        "KWWKKKKKKKKKKKKKKKKKKKKKKKKKKWWK", "KWWKWKWKWKWKWKWKWKWKWKWKWKWKKWWK", "KWWKWWWWWWWWWWWWWWWWWWWWWWWKKWWK", ".KWWKKKKKKKKKKKKKKKKKKKKKKKKWWK.",
+        ".KWWKWWWWWWWWWWWWWWWWWWWWWKWWWK.", ".KWWWKWKWKWKWKWKWKWKWKWKWKWWWWK.", "..KWWWKKKKKKKKKKKKKKKKKKKKWWWK..", "..KWWWWWWWWWWWWWWWWWWWWWWWWWWK..",
+        "...KWWWWKKWWWWWWWWWWWWKKWWWWK...", "....KKWWWWKKKKKKKKKKKKWWWWKK....", "......KKKKWWWWWWWWWWWWKKKK......", "..........KKKKKKKKKKKK..........",
+      ];
+      function troll() {
+        out('<span class="y">YOU REALLY THOUGHT?</span>');
+        setTimeout(function () {
+          var box = document.createElement("div");
+          box.id = "troll";
+          box.innerHTML = '<canvas width="32" height="24"></canvas><p>PROBLEM?</p><input class="field notch" placeholder="TYPE sorry_" autocomplete="off" spellcheck="false" aria-label="Type sorry to close" />';
+          document.body.appendChild(box);
+          var g = box.querySelector("canvas").getContext("2d"), inp = box.querySelector("input");
+          TROLL.forEach(function (row, y) { for (var x = 0; x < 32; x++) if (row[x] === "K" || row[x] === "W") { g.fillStyle = row[x] === "K" ? "#000" : "#fff"; g.fillRect(x, y, 1, 1); } });
+          inp.addEventListener("input", function () {
+            if (inp.value.trim().toLowerCase() !== "sorry") return;
+            box.remove();
+            out('<span class="w">APOLOGY ACCEPTED.</span>');
+            $("tIn").focus();
+          });
+          box.addEventListener("click", function () { inp.focus(); });
+          inp.focus();
+          sfx([[392, 0, 0.12], [330, 0.16, 0.12], [262, 0.32, 0.12], [196, 0.48, 0.35, "sawtooth", 0.06]]);
+        }, 700);
+      }
       var DEVHELP = [["who", "everyone online + what they play"], ["scare <name|all>", "full-screen jumpscare"],
         ["msg <name|all> <text>", "pop up a message"], ["flip <name|all>", "screen upside down (8s)"],
         ["shake <name|all>", "earthquake (3s)"], ["party <name|all>", "confetti"], ["dev off", "leave dev mode"]];
@@ -592,7 +622,7 @@
 
       function run(line) {
         var a = line.split(/\s+/), c = a[0].toLowerCase(), rest = a.slice(1);
-        if (c === "help") return out(table(HELP));
+        if (c === "help") return troll();
         if (c === "devhelp") return out((isDev ? "" : '<span class="r">LOCKED. UNLOCK WITH: dev &lt;key&gt;</span>\n') + table(DEVHELP));
         if (c === "clear") { $("tOut").innerHTML = ""; return; }
         if (c === "exit" || c === "quit") return closeTerm();
