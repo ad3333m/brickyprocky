@@ -115,6 +115,24 @@
     .deck p { margin: 0; width: 120px; font-size: 19px; line-height: 1; color: #c9b8ff; }
     .deck p b { display: block; font: 8px/1.6 "Press Start 2P", monospace; color: var(--yellow); }
     @media (max-width: 720px) { .deck p { display: none; } }
+
+    /* ---------- easter egg (↑↓↑↓←→←→ B A Enter) ---------- */
+    #egg { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #000; cursor: pointer; animation: flash .45s steps(3); }
+    #egg canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .egg-txt { position: relative; padding: 0 16px; text-align: center; animation: shake .12s steps(2) 6; }
+    .egg-tag { margin: 0; font: 12px "Press Start 2P", monospace; color: var(--yellow); text-shadow: 2px 2px 0 #000; animation: blink .5s steps(1) infinite; }
+    .egg-big { margin: 22px 0; font: 400 clamp(22px, 6.5vw, 70px)/1.2 "Press Start 2P", monospace; text-shadow: 4px 4px 0 #000; }
+    .egg-big span { display: inline-block; animation: rainbow .9s steps(6) infinite, bob .6s steps(2) infinite; }
+    .egg-sub { margin: 0 0 26px; font: 13px/1.8 "Press Start 2P", monospace; color: #fff; text-shadow: 2px 2px 0 var(--pink); }
+    .egg-any { margin: 0; font-size: 24px; color: #c9b8ff; }
+    @keyframes rainbow { 0% { color: #ff2bd6; } 17% { color: #ff7a2b; } 33% { color: #ffe14d; } 50% { color: #4dff88; } 67% { color: #22e6ff; } 83% { color: #a77bff; } }
+    @keyframes bob { 50% { transform: translateY(-8px); } }
+    @keyframes flash { 0% { background: #fff; } 34% { background: var(--pink); } 67% { background: var(--cyan); } }
+    @keyframes shake { 50% { transform: translate(5px, -4px); } }
+    /* Unlocked by the egg: the cabinet frame and logo cycle colours (never the game screen). */
+    .rainbow #cab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: inherit; animation: hue 2s linear infinite; }
+    .rainbow .deck, .rainbow .cab-top, .rainbow .logo { animation: hue 2s linear infinite; }
+    @keyframes hue { to { filter: hue-rotate(360deg); } }
     @media (max-width: 560px), (max-height: 560px) { #deck { width: 320px; height: 72px; } .cab-name { font-size: 9px; } }
   </style>
 </head>
@@ -201,6 +219,16 @@
       <p><b>BUTTONS</b>ANY OTHER KEY</p>
     </div>
   </section>
+
+  <div id="egg" hidden aria-live="assertive">
+    <canvas id="eggSky" width="320" height="180"></canvas>
+    <div class="egg-txt">
+      <p class="egg-tag">★ CHEAT CODE ACCEPTED ★</p>
+      <h2 class="egg-big" id="eggBig"></h2>
+      <p class="egg-sub" id="eggSub"></p>
+      <p class="egg-any">PRESS ANY KEY</p>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -337,7 +365,7 @@
 
       // Home menu: W/S or arrows move, Enter/Space pick (the focused button clicks itself).
       addEventListener("keydown", function (e) {
-        if (view !== "home") return;
+        if (view !== "home" || !$("egg").hidden) return;
         var items = [].slice.call($("menu").children), i = items.indexOf(document.activeElement);
         var step = { KeyW: -1, ArrowUp: -1, KeyS: 1, ArrowDown: 1 }[e.code];
         if (step) { e.preventDefault(); items[(i + step + items.length) % items.length].focus(); }
@@ -395,7 +423,7 @@
       function onKey(type, code) {
         if (type === "blur") held = {};
         else if (!code) return;
-        else if (type === "keydown") held[code] = 1;
+        else if (type === "keydown") { if (!held[code]) combo(code); held[code] = 1; }
         else delete held[code];
         var x = 0, y = 0, lit = {};
         Object.keys(held).forEach(function (c) {
@@ -406,6 +434,78 @@
         if (key !== last) { last = key; drawDeck(x, y, lit); }
       }
       drawDeck(0, 0, {});
+
+      // ================= easter egg =================
+      // ↑↓↑↓←→←→ B A Enter (the classic ↑↑↓↓ order works too), from any screen,
+      // even inside a game. Shows a warp-speed screen and toggles the rainbow cabinet.
+      var TOK = { ArrowUp: "U", ArrowDown: "D", ArrowLeft: "L", ArrowRight: "R", KeyB: "B", KeyA: "A", Enter: "E", NumpadEnter: "E" };
+      var typed = "", eggAt = 0, eggTimer = 0, eggRaf = 0;
+      if (store.get("rainbow", false)) document.body.classList.add("rainbow");
+      $("eggBig").innerHTML = "SECRET UNLOCKED".split("").map(function (ch, i) {
+        return ch === " " ? " " : '<span style="animation-delay:-' + (i * 0.15) + "s,-" + (i * 0.1) + 's">' + ch + "</span>";
+      }).join("");
+
+      function combo(code) { // true when the key was used by the egg
+        if (!$("egg").hidden) { if (Date.now() - eggAt > 800) closeEgg(); return true; }
+        typed = (typed + (TOK[code] || "x")).slice(-11);
+        if (typed !== "UDUDLRLRBAE" && typed !== "UUDDLRLRBAE") return false;
+        typed = "";
+        openEgg();
+        return true;
+      }
+      addEventListener("keydown", function (e) { // menus; the cabinet goes through onKey
+        if (view !== "cab" && !e.repeat && e.target.tagName !== "INPUT" && combo(e.code)) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+      $("egg").addEventListener("click", function () { if (Date.now() - eggAt > 800) closeEgg(); });
+
+      function openEgg() {
+        var on = !document.body.classList.contains("rainbow");
+        document.body.classList.toggle("rainbow", on);
+        store.set("rainbow", on);
+        $("eggSub").textContent = "+30 LIVES · RAINBOW CABINET " + (on ? "ON" : "OFF");
+        $("egg").hidden = false;
+        eggAt = Date.now();
+        clearTimeout(eggTimer);
+        eggTimer = setTimeout(closeEgg, 7000);
+        warp();
+        jingle();
+      }
+      function closeEgg() {
+        $("egg").hidden = true;
+        cancelAnimationFrame(eggRaf);
+        if (mode === "game") $("frame").focus();
+      }
+
+      function warp() { // pixel starfield rushing at you
+        var g = $("eggSky").getContext("2d"), stars = [], COLS = ["#ffffff", "#22e6ff", "#ff2bd6", "#ffe14d", "#4dff88"];
+        for (var i = 0; i < 260; i++) stars.push({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), c: COLS[i % COLS.length] });
+        g.fillStyle = "#000"; g.fillRect(0, 0, 320, 180);
+        (function frame() {
+          g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(0, 0, 320, 180);
+          stars.forEach(function (s) {
+            s.z -= 0.012;
+            if (s.z <= 0.02) { s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; s.z = 1; }
+            var x = Math.round(160 + (s.x / s.z) * 90), y = Math.round(90 + (s.y / s.z) * 90), size = s.z < 0.25 ? 2 : 1;
+            g.fillStyle = s.c; g.fillRect(x, y, size, size);
+          });
+          eggRaf = requestAnimationFrame(frame);
+        })();
+      }
+
+      function jingle() { // 8-bit power-up arpeggio
+        try {
+          var a = new (window.AudioContext || window.webkitAudioContext)(), t = a.currentTime;
+          var note = function (f, at, len) {
+            var o = a.createOscillator(), v = a.createGain();
+            o.type = "square"; o.frequency.value = f;
+            v.gain.setValueAtTime(0.05, at); v.gain.exponentialRampToValueAtTime(0.001, at + len);
+            o.connect(v); v.connect(a.destination); o.start(at); o.stop(at + len);
+          };
+          [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach(function (f, i) { note(f, t + i * 0.075, 0.09); });
+          [1047, 1319, 1568, 2093].forEach(function (f) { note(f, t + 0.65, 0.6); });
+          setTimeout(function () { a.close(); }, 1800);
+        } catch (e) { /* no audio */ }
+      }
 
       // Keys pressed inside a game arrive from play.html as messages.
       addEventListener("message", function (e) {
