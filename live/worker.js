@@ -18,6 +18,8 @@
 import { DurableObject } from "cloudflare:workers";
 
 const ORIGINS = ["https://glitchalley.pages.dev", "https://ad3333m.github.io", "http://localhost:8093"];
+// The Google Sites copy runs inside a Sites "embed code" frame on this host.
+const allowed = (o) => ORIGINS.includes(o) || /^https:\/\/[a-z0-9-]+-atari-embeds\.googleusercontent\.com$/.test(o || "");
 const IDLE_MS = 90000; // pages send "ping" every 30s; a socket silent this long is a ghost
 const NAME = /^[A-Z0-9_]{3,12}$/;
 const CMDS = new Set(["scare", "msg", "flip", "shake", "party"]);
@@ -25,7 +27,7 @@ const CMDS = new Set(["scare", "msg", "flip", "shake", "party"]);
 function cors(req) {
   const origin = req.headers.get("origin");
   return {
-    "access-control-allow-origin": ORIGINS.includes(origin) ? origin : ORIGINS[0],
+    "access-control-allow-origin": allowed(origin) ? origin : ORIGINS[0],
     "access-control-allow-methods": "GET, OPTIONS",
     vary: "origin",
   };
@@ -45,7 +47,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const isSocket = req.headers.get("upgrade") === "websocket";
-    if (isSocket && !ORIGINS.includes(req.headers.get("origin"))) return new Response("wrong site", { status: 403 });
+    if (isSocket && !allowed(req.headers.get("origin"))) return new Response("wrong site", { status: 403 });
     const res = await env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(req);
     if (isSocket) return res;
     const headers = new Headers(res.headers);

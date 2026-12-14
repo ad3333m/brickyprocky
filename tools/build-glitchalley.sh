@@ -13,4 +13,7 @@ cp docs/arcade/index.html docs/play.html docs/sw.js "$OUT/"
 cp -r docs/scram docs/baremux docs/epoxy docs/libcurl "$OUT/"
 cp -r docs/games/catalog.json docs/games/pix docs/games/html "$OUT/games/"
 cp -r docs/assets/adshield.js docs/assets/apps "$OUT/assets/"
+cp .cache/glitchalley-sites.html "$OUT/sites-copy.html" 2>/dev/null || true
+printf "/sites-copy.html\n  Access-Control-Allow-Origin: *\n" > "$OUT/_headers"
+printf "/games/*\n  Access-Control-Allow-Origin: *\n" >> "$OUT/_headers" # the Google Sites copy fetches the catalog cross-origin
 echo "built $OUT"
